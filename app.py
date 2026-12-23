@@ -4,7 +4,7 @@ import os
 import requests
 from model import predict_image
 
-https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent"
 
 app = Flask(__name__)
 CORS(app)
