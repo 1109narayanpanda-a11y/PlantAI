@@ -2,13 +2,17 @@ import requests
 import os
 
 HF_API_URL = "https://router.huggingface.co/hf-inference/models/narayna4545/plantai-disease-model"
-HF_TOKEN = os.environ.get("HF_TOKEN")
 
-headers = {
-    "Authorization": f"Bearer {HF_TOKEN}"
-}
 
 def predict_image(file):
+    token = (os.environ.get("HF_TOKEN") or "").strip()
+    if not token:
+        raise Exception("HF_TOKEN is missing on the server.")
+
+    headers = {
+        "Authorization": f"Bearer {token}"
+    }
+
     image_bytes = file.read()
 
     response = requests.post(
