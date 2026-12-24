@@ -209,7 +209,7 @@ def _gemini_identify(image_bytes, hints):
             GEMINI_URL,
             headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
             json=payload,
-            timeout=45,
+            timeout=30,
         )
         if response.status_code != 200:
             return None
@@ -291,10 +291,6 @@ def predict():
     plant = disease = confidence = None
     hints = []
     model_error = None
-    try:
-        plant, disease, confidence, hints = predict_details(image_bytes)
-    except Exception as exc:
-        model_error = str(exc)
 
     ai_result = _gemini_identify(image_bytes, hints)
     solution = []
@@ -303,6 +299,11 @@ def predict():
         disease = ai_result["disease"]
         confidence = ai_result["confidence"]
         solution = ai_result["solution"]
+    else:
+        try:
+            plant, disease, confidence, hints = predict_details(image_bytes)
+        except Exception as exc:
+            model_error = str(exc)
 
     if not plant or not disease:
         detail = model_error or "model returned no result"
