@@ -645,7 +645,7 @@
       setFile(e.dataTransfer.files[0]);
     });
 
-            removeBtn.addEventListener("click", clearAll);
+                removeBtn.addEventListener("click", clearAll);
     clearBtn.addEventListener("click", clearAll);
 
     predictBtn.addEventListener("click", async () => {
@@ -673,7 +673,14 @@
 
         resPlant.textContent = data.plant_name || "—";
         resDisease.textContent = data.disease || "—";
-        const solBox = document.getElementById("resSolution");
+        let solBox = document.getElementById("resSolution");
+        const card = document.querySelector(".result-card");
+        if (!solBox && card) {
+          solBox = document.createElement("div");
+          solBox.id = "resSolution";
+          solBox.style.cssText = "display:none; padding:12px 16px 14px; border-top:1px solid #e5e7eb;";
+          card.appendChild(solBox);
+        }
         if (solBox) {
           solBox.innerHTML = "";
           if (Array.isArray(data.solution) && data.solution.length) {
