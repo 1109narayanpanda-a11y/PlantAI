@@ -22,8 +22,7 @@ def health():
 
 @app.route("/api/predict", methods=["POST"])
 def predict():
-    if not os.environ.get("HF_TOKEN"):
-        return jsonify({"error": "Server is not configured: HF_TOKEN is missing."}), 500
+    
 
     file = request.files.get("image")
     if file is None or file.filename == "":
@@ -32,7 +31,7 @@ def predict():
     try:
         plant, disease, confidence = predict_image(file)
     except Exception as exc:
-        return jsonify({"error": f"Hugging Face call failed: {exc}"}), 502
+                  return jsonify({"error": f"Prediction failed: {exc}"}), 502
 
     return jsonify({
         "plant_name": plant,
