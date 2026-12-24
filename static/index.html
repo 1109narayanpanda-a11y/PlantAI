@@ -307,6 +307,10 @@
     .result-line:last-child { border-bottom: 0; }
     .result-line span:first-child { color: var(--muted); }
     .result-line span:last-child { font-weight: 600; text-align: right; word-break: break-word; }
+    #resSolution { display: none; padding: 12px 16px 14px; border-top: 1px solid var(--line); }
+    #resSolution h4 { margin: 0 0 6px; font-size: 0.93rem; color: var(--green-900); }
+    #resSolution ul { margin: 0; padding-left: 18px; }
+    #resSolution li { margin: 4px 0; font-size: 0.9rem; line-height: 1.45; }
     .bar {
       height: 8px;
       border-radius: 999px;
@@ -511,6 +515,7 @@
           <div class="result-line"><span>Plant</span><span id="resPlant">—</span></div>
           <div class="result-line"><span>Confidence</span><span id="resConfidence">—</span></div>
           <div class="bar"><div class="bar-fill" id="confBar"></div></div>
+          <div id="resSolution"></div>
         </div>
       </div>
     </section>
@@ -571,6 +576,7 @@
     const resDisease = document.getElementById("resDisease");
     const resConfidence = document.getElementById("resConfidence");
     const confBar = document.getElementById("confBar");
+    const resSolution = document.getElementById("resSolution");
 
     const chatBox = document.getElementById("chatBox");
     const chatForm = document.getElementById("chatForm");
@@ -638,7 +644,7 @@
       setFile(e.dataTransfer.files[0]);
     });
 
-    removeBtn.addEventListener("click", clearAll);
+        removeBtn.addEventListener("click", clearAll);
     clearBtn.addEventListener("click", clearAll);
 
     predictBtn.addEventListener("click", async () => {
@@ -651,7 +657,7 @@
       predictBtn.innerHTML = '<span class="spinner"></span>Checking...';
       hidePredictMsg();
       result.style.display = "none";
-      
+
       const form = new FormData();
       form.append("image", selectedFile);
 
@@ -666,6 +672,22 @@
 
         resPlant.textContent = data.plant_name || "—";
         resDisease.textContent = data.disease || "—";
+        resSolution.innerHTML = "";
+        if (Array.isArray(data.solution) && data.solution.length) {
+          const head = document.createElement("h4");
+          head.textContent = "Solution / Ilaaj";
+          const list = document.createElement("ul");
+          data.solution.forEach((step) => {
+            const li = document.createElement("li");
+            li.textContent = step;
+            list.appendChild(li);
+          });
+          resSolution.appendChild(head);
+          resSolution.appendChild(list);
+          resSolution.style.display = "block";
+        } else {
+          resSolution.style.display = "none";
+        }
         const conf = Number(data.confidence);
         if (!isNaN(conf) && data.confidence !== undefined && data.confidence !== null) {
           const shown = Math.max(0, Math.min(100, conf));
@@ -689,108 +711,3 @@
         predictBtn.textContent = "Check Disease";
       }
     });
-
-    function addBubble(text, kind, withAvatar) {
-      const row = document.createElement("div");
-      row.className = "bubble-row" + (kind === "user" ? " user" : "");
-      if (withAvatar) {
-        const av = document.createElement("div");
-        av.className = "avatar";
-        av.textContent = kind === "bot" ? "🌱" : "⚠️";
-        row.appendChild(av);
-      }
-      const div = document.createElement("div");
-      div.className = "bubble " + kind;
-      div.textContent = text;
-      row.appendChild(div);
-      chatBox.appendChild(row);
-      chatBox.scrollTop = chatBox.scrollHeight;
-      return div;
-    }
-
-    function addTyping() {
-      const row = document.createElement("div");
-      row.className = "bubble-row";
-      const av = document.createElement("div");
-      av.className = "avatar";
-      av.textContent = "🌱";
-      const div = document.createElement("div");
-      div.className = "bubble bot";
-      div.innerHTML = '<span class="typing"><i></i><i></i><i></i></span>';
-      row.appendChild(av);
-      row.appendChild(div);
-      chatBox.appendChild(row);
-      chatBox.scrollTop = chatBox.scrollHeight;
-      return div;
-    }
-
-    let chatBusy = false;
-
-    async function sendMessage(message) {
-      if (!message || chatBusy) return;
-      chatBusy = true;
-      addBubble(message, "user", false);
-      chatInput.value = "";
-      sendBtn.disabled = true;
-      chatInput.disabled = true;
-      chips.querySelectorAll("button").forEach((b) => { b.disabled = true; });
-
-      const waiting = addTyping();
-
-      try {
-        const res = await fetch(API_BASE + "/api/chat", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ message })
-        });
-        const data = await res.json().catch(() => ({}));
-
-        if (!res.ok) {
-          waiting.className = "bubble error";
-          waiting.textContent = data.error || ("Request failed with status " + res.status);
-        } else {
-          waiting.className = "bubble bot";
-          waiting.textContent = data.reply || "(No reply)";
-        }
-      } catch (err) {
-        waiting.className = "bubble error";
-        waiting.textContent = "Cannot reach the backend. Please try again in a moment.";
-      } finally {
-        chatBusy = false;
-        sendBtn.disabled = false;
-        chatInput.disabled = false;
-        chips.querySelectorAll("button").forEach((b) => { b.disabled = false; });
-        chatInput.focus();
-        chatBox.scrollTop = chatBox.scrollHeight;
-      }
-    }
-
-    chatForm.addEventListener("submit", (e) => {
-      e.preventDefault();
-      sendMessage(chatInput.value.trim());
-    });
-
-    chips.addEventListener("click", (e) => {
-      const btn = e.target.closest("button.chip");
-      if (btn) sendMessage(btn.textContent.trim());
-    });
-
-    async function checkServer() {
-      try {
-        const res = await fetch(API_BASE + "/health");
-        if (res.ok) {
-          statusPill.className = "status-pill online";
-          statusText.textContent = "Server online";
-        } else {
-          statusPill.className = "status-pill offline";
-          statusText.textContent = "Server error";
-        }
-      } catch (err) {
-        statusPill.className = "status-pill offline";
-        statusText.textContent = "Server offline";
-      }
-    }
-    checkServer();
-  </script>
-</body>
-</html>
