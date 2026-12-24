@@ -1,7 +1,7 @@
 import requests
 import os
 
-HF_API_URL = "https://api-inference.huggingface.co/models/narayna4545/plantai-disease-model"
+HF_API_URL = "https://router.huggingface.co/hf-inference/models/narayna4545/plantai-disease-model"
 HF_TOKEN = os.environ.get("HF_TOKEN")
 
 headers = {
