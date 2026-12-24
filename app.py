@@ -1,10 +1,28 @@
 from flask import Flask, request, jsonify, send_from_directory
 from flask_cors import CORS
+import base64
+import io
+import json
 import os
 import requests
-from model import predict_image
+from PIL import Image
+from model import predict_details
 
-GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent"
+GEMINI_MODEL = "gemini-3.5-flash-lite"
+GEMINI_URL = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
+
+VISION_PROMPT = (
+    "You are an expert plant doctor for farmers in India. Look at this leaf photo.\n"
+    "Identify the plant and the disease. If the leaf is healthy, disease is 'Healthy'.\n"
+    "A local model guessed these labels: {hints}. Use them only as a hint. Trust your own eyes.\n"
+    "Use common names: Tomato, Potato, Okra (Ladyfinger), Brinjal, Chilli, Corn, Wheat, Rice, etc.\n"
+    "If there is no leaf in the photo, use plant_name 'Unknown' and disease 'Unknown'.\n"
+    "Give confidence as a number from 0 to 100. Be honest about it.\n"
+    "Give 4 to 5 short treatment and prevention steps in simple Hinglish.\n"
+    "Reply with JSON only, in this exact shape:\n"
+    '{{"plant_name": "", "disease": "", "confidence": 0, '
+    '"solution": ["step 1", "step 2"]}}'
+)
 
 GENERIC_SOLUTION = [
     "Bimari wale patte tod kar door phenko. Zameen par girne na do.",
@@ -146,6 +164,106 @@ SOLUTIONS = {
     ],
 }
 
+def _image_mime(image_bytes):
+    try:
+        with Image.open(io.BytesIO(image_bytes)) as img:
+            fmt = (img.format or "").upper()
+    except Exception:
+        return "image/jpeg"
+    return {
+        "JPEG": "image/jpeg",
+        "PNG": "image/png",
+        "WEBP": "image/webp",
+        "GIF": "image/gif",
+        "BMP": "image/bmp",
+    }.get(fmt, "image/jpeg")
+
+
+def _gemini_identify(image_bytes, hints):
+    api_key = os.environ.get("GEMINI_API_KEY")
+    if not api_key:
+        return None
+
+    hint_text = ", ".join(h for h in hints if h) or "none"
+    prompt = VISION_PROMPT.format(hints=hint_text)
+    payload = {
+        "contents": [{
+            "role": "user",
+            "parts": [
+                {"text": prompt},
+                {"inline_data": {
+                    "mime_type": _image_mime(image_bytes),
+                    "data": base64.b64encode(image_bytes).decode("ascii"),
+                }},
+            ],
+        }],
+        "generationConfig": {
+            "temperature": 0.2,
+            "maxOutputTokens": 1024,
+            "responseMimeType": "application/json",
+        },
+    }
+
+    try:
+        response = requests.post(
+            GEMINI_URL,
+            headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
+            json=payload,
+            timeout=45,
+        )
+        if response.status_code != 200:
+            return None
+        text = response.json()["candidates"][0]["content"]["parts"][0]["text"]
+    except Exception:
+        return None
+
+    text = text.strip()
+    if text.startswith("```"):
+        text = text.strip("`")
+        if text.startswith("json"):
+            text = text[4:]
+        text = text.strip()
+    try:
+        data = json.loads(text)
+    except Exception:
+        start = text.find("{")
+        end = text.rfind("}")
+        if start == -1 or end <= start:
+            return None
+        try:
+            data = json.loads(text[start:end + 1])
+        except Exception:
+            return None
+    if not isinstance(data, dict):
+        return None
+
+    plant = str(data.get("plant_name") or "").strip()
+    disease = str(data.get("disease") or "").strip()
+    if not plant or not disease:
+        return None
+
+    try:
+        confidence = float(data.get("confidence", 0))
+    except Exception:
+        confidence = 0.0
+    if 0 < confidence <= 1:
+        confidence *= 100
+    confidence = round(max(0.0, min(100.0, confidence)), 2)
+
+    solution = data.get("solution")
+    if isinstance(solution, list):
+        steps = [str(s).strip() for s in solution if str(s).strip()][:6]
+    else:
+        steps = []
+
+    return {
+        "plant_name": plant,
+        "disease": disease,
+        "confidence": confidence,
+        "solution": steps,
+    }
+
+
 app = Flask(__name__)
 CORS(app)
 
@@ -166,16 +284,38 @@ def predict():
     if file is None or file.filename == "":
         return jsonify({"error": "No image uploaded. Send an image file in the 'image' field."}), 400
 
+    image_bytes = file.read()
+    if not image_bytes:
+        return jsonify({"error": "Empty image file."}), 400
+
+    plant = disease = confidence = None
+    hints = []
+    model_error = None
     try:
-        plant, disease, confidence = predict_image(file)
+        plant, disease, confidence, hints = predict_details(image_bytes)
     except Exception as exc:
-        return jsonify({"error": f"Prediction failed: {exc}"}), 502
+        model_error = str(exc)
+
+    ai_result = _gemini_identify(image_bytes, hints)
+    solution = []
+    if ai_result:
+        plant = ai_result["plant_name"]
+        disease = ai_result["disease"]
+        confidence = ai_result["confidence"]
+        solution = ai_result["solution"]
+
+    if not plant or not disease:
+        detail = model_error or "model returned no result"
+        return jsonify({"error": f"Prediction failed: {detail}"}), 502
+
+    if not solution:
+        solution = SOLUTIONS.get(disease, GENERIC_SOLUTION)
 
     return jsonify({
         "plant_name": plant,
         "disease": disease,
         "confidence": confidence,
-        "solution": SOLUTIONS.get(disease, GENERIC_SOLUTION)
+        "solution": solution,
     })
 
 
