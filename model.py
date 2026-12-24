@@ -81,8 +81,7 @@ def _prepare(image_bytes):
     return arr[None, ...]
 
 
-def predict_image(file):
-    image_bytes = file.read()
+def predict_details(image_bytes):
     if not image_bytes:
         raise Exception("Empty image file.")
 
@@ -94,11 +93,17 @@ def predict_image(file):
 
     exp = np.exp(logits - np.max(logits))
     probs = exp / exp.sum()
-    top_index = int(np.argmax(probs))
+    order = np.argsort(probs)[::-1][:3]
+    top_index = int(order[0])
 
     label = labels.get(top_index, str(top_index))
     confidence = round(float(probs[top_index]) * 100, 2)
 
     plant, disease = split_label(label)
+    hints = [labels.get(int(i), "") for i in order]
 
-    return plant, disease, confidence
+    return plant, disease, confidence, hints
+
+
+def predict_image(file):
+    return predict_details(file.read())[:3]
